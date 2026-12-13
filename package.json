@@ -1,0 +1,9 @@
+{
+  "name": "amasga-aladyas-transport",
+  "private": true,
+  "description": "Amasga–Al-Adyas Transport Collaboration Scheme App",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "firebase-admin": "^12.7.0"
+  }
+}
