@@ -88,6 +88,8 @@ main{padding:16px 0 90px}
 .view h1{font-size:34px;margin:4px 0 12px;text-wrap:balance}
 .lead{margin:-4px 0 12px}
 .banner{font-size:14px;padding:10px 12px;border-radius:8px;margin-bottom:12px;background:light-dark(#fdf1ea,#3a241b);color:var(--warn)}
+.banner.dqb{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+.stbox.delreq{border-color:var(--acc2);background:light-dark(#fbe7e3,#45201b)}
 .banner.info{background:light-dark(#e9eff7,#1d2a3a);color:var(--sup)}
 .sticky{position:sticky;top:62px;z-index:4;background:var(--bg);padding:8px 16px 10px;margin:0 -16px}
 .bar{display:flex;flex-wrap:wrap;gap:10px}
@@ -403,7 +405,7 @@ const UP=new Set(['truck','fleet','driver','location','state','sendBank','recvBa
 const STATUSES=['LOADED','IN TRANSIT','PENDING','OFFLOADED'];
 const ROLES={admin:'Admin',entry:'Entry officer',member:'Member'};
 const ROLE_DESC={admin:'Can do everything, including accounts and rights',entry:'Enters trip records, updates offloading and views all records',member:'Views transactions; customer details hidden'};
-const RIGHTS_DEF={member:{amounts:true,banks:false,driverPhone:false,atc:true,reports:true,export:false},entry:{edit:true,delete:false,reports:true,export:true,import:true}};
+const RIGHTS_DEF={member:{amounts:true,banks:false,driverPhone:false,atc:true,reports:true,export:false},entry:{edit:true,reports:true,export:true,import:true}};
 const RIGHT_LABEL={amounts:['See prices and amounts paid','Price, amount paid and balances'],banks:['See bank details','Sending and receiving bank, transaction date'],driverPhone:["See drivers' phone numbers",''],atc:['See ATC numbers',''],reports:['Open the Reports section','Monthly and yearly performance'],export:['Download reports and records','PDF and CSV files'],edit:['Edit existing trips','Change trips already entered'],delete:['Delete trips','Remove trips permanently'],import:['Import from Excel','Bring in records from a workbook']};
 const I=p=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${p}</svg>`;
 const ICON={lock:I('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>'),skin:I('<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 000 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 004-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/>'),rec:I('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'),truck:I('<path d="M2 6h11v10H2zM13 10h4l4 4v2h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>'),
@@ -425,6 +427,7 @@ const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearT
 const initials=n=>(n||'U').trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
 
 /* ================= password rules ================= */
+document.addEventListener('click',e=>{const b=e.target.closest('[data-show]');if(!b)return;e.preventDefault();const i=b.parentElement.querySelector('input');if(!i)return;const show=i.type==='password';i.type=show?'text':'password';b.textContent=show?'Hide':'Show';b.setAttribute('aria-pressed',show);b.setAttribute('aria-label',show?'Hide password':'Show password');i.focus()});
 const pwOk=p=>p.length>=8&&/[A-Za-z]/.test(p)&&/\d/.test(p);
 const genPw=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint8Array(10));let s=[...r].map(x=>a[x%a.length]).join('');return /\d/.test(s)?s:s.slice(0,9)+'7'};
 const unameOk=u=>/^[a-z0-9][a-z0-9._-]{2,29}$/.test(u);
@@ -436,7 +439,8 @@ function can(p){
   if(role==='admin')return true;const R=rights();
   switch(p){
     case 'seeCust':case 'enter':case 'offload':return role==='entry';
-    case 'edit':case 'delete':case 'import':return role==='entry'&&!!R.entry[p];
+    case 'reqDelete':return role==='entry';
+    case 'edit':case 'import':return role==='entry'&&!!R.entry[p];
     case 'reports':case 'export':return !!(R[role]||{})[p];
     case 'amounts':case 'banks':case 'driverPhone':case 'atc':return role==='entry'||!!(R[role]||{})[p];
   }return false;
@@ -453,7 +457,7 @@ const months=()=>[...new Set(recs.map(r=>(r.loadDate||'').slice(0,7)).filter(Boo
 const years=()=>[...new Set(recs.map(r=>(r.loadDate||'').slice(0,4)).filter(Boolean))].sort().reverse();
 const keyOf=r=>{const s=[r.loadDate,r.truck,r.atc,r.qty,r.customer].join('|');let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return 'x'+String(r.loadDate).replace(/-/g,'')+'-'+h.toString(36)};
 async function retry(fn){for(let t=0;;t++){try{return await fn()}catch(e){if(t>=3||e?.code==='invalid_argument'||e?.code==='quota_exceeded')throw e;await sleep(800*(t+1)+Math.random()*400)}}}
-async function saveTrip(id,d){const pub={},c={};for(const k in d)(CUST.includes(k)?c:pub)[k]=d[k];await retry(()=>db.doc('records/'+id).set(pub));await retry(()=>db.doc('cust/'+id).set({customer:c.customer||'',custPhone:c.custPhone||''}))}
+async function saveTrip(id,d){const pub={},c={};for(const k in d)(CUST.includes(k)?c:pub)[k]=d[k];const old=rawRecs.get(id);if(old?.delReq&&!pub.delReq)pub.delReq=old.delReq;await retry(()=>db.doc('records/'+id).set(pub));await retry(()=>db.doc('cust/'+id).set({customer:c.customer||'',custPhone:c.custPhone||''}))}
 const nameOf=u=>users[u]?.name||u||'—';
 const refused=e=>e?.code==='permission-denied'?'You don\'t have permission to do that with your role.':e?.code==='resource-exhausted'?'The database is over its daily free limit. Try again tomorrow or upgrade the Firebase plan.':e?.code==='unavailable'?'No connection. Your change will be sent when you are back online.':(e?.message&&!e.code?e.message:'Could not save. Check your connection and try again.');
 
@@ -557,7 +561,8 @@ function renderNav(){
   if(!entered)return;const v=visibleViews();if(!v.includes(view))view='records';
   const pend=recs.filter(isPend).length;
   const items=[];if(can('enter'))items.push(['new','New trip',ICON.plus]);
-  items.push(['records','Records',ICON.rec],['pending','Pending offloading',ICON.truck,pend]);
+  const dqN=role==='admin'?recs.filter(r=>r.delReq).length:0;
+  items.push(['records','Records',ICON.rec,dqN],['pending','Pending offloading',ICON.truck,pend]);
   if(v.includes('reports'))items.push(['reports','Reports',ICON.rep]);items.push(['settings','Settings',ICON.set]);
   const h=items.map(([k,l,ic,b])=>`<button class="mi${k==='new'?' new':''}" role="menuitem" data-go="${k}" ${k!=='new'?`aria-current="${view===k}"`:''}>${ic}<span>${l}</span>${b?`<span class="badge">${b>99?'99+':b}</span>`:''}</button>`).join('');
   if($('#navList').innerHTML!==h)$('#navList').innerHTML=h;
@@ -571,7 +576,8 @@ document.addEventListener('click',e=>{if(!e.target.closest('.menuwrap'))menu(fal
 document.addEventListener('keydown',e=>{if(e.key==='Escape')menu(false)});
 $('#hNew').addEventListener('click',()=>openForm(null));
 $('#brand').addEventListener('click',()=>{menu(false);$$('.veil.on').forEach(v=>closeVeil('#'+v.id));chip='all';fleetF='';$('#fQ').value='';const ms=months();$('#fMonth').value=ms[0]||'';$('#fDay').value='';shown=pageSize();selected.clear();go('records')});
-function renderBanners(){$('#banners').innerHTML=navigator.onLine===false?'<div class="banner info">You are offline. Changes will be sent when the connection returns.</div>':''}
+function renderBanners(){const n=role==='admin'?recs.filter(r=>r.delReq).length:0;const h=(navigator.onLine===false?'<div class="banner info">You are offline. Changes will be sent when the connection returns.</div>':'')+(n?`<div class="banner dqb"><span>${n} trip${n>1?'s are':' is'} waiting for your approval to be deleted.</span><button class="btn sm" data-dq>Review</button></div>`:'');if($('#banners').innerHTML!==h)$('#banners').innerHTML=h}
+$('#banners').addEventListener('click',e=>{if(!e.target.closest('[data-dq]'))return;chip='delreq';fleetF='';$('#fQ').value='';$('#fMonth').value='';$('#fDay').value='';shown=pageSize();go('records')});
 window.addEventListener('online',()=>entered&&renderBanners());window.addEventListener('offline',()=>entered&&renderBanners());
 $('#navList').addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;menu(false);if(b.dataset.go==='new')openForm(null);else go(b.dataset.go)});
 $('#meChip').addEventListener('click',()=>{menu(false);setPage='account';go.keep=true;go('settings')});
@@ -594,14 +600,14 @@ function fillFilters(){
 function fillDays(){const m=$('#fMonth').value,d=$('#fDay'),cur=d.value;if(!m){d.innerHTML='<option value="">All days</option>';d.disabled=true;d.value='';return}d.disabled=false;
   const n=new Date(+m.slice(0,4),+m.slice(5,7),0).getDate(),cnt={};recs.forEach(r=>{if((r.loadDate||'').startsWith(m)){const k=r.loadDate.slice(8,10);cnt[k]=(cnt[k]||0)+1}});
   const h='<option value="">All days</option>'+Array.from({length:n},(_,i)=>{const k=String(i+1).padStart(2,'0');return `<option value="${k}"${cnt[k]?'':' disabled'}>${ord(i+1)}${cnt[k]?' · '+cnt[k]+' trip'+(cnt[k]>1?'s':''):''}</option>`}).join('');if(d.innerHTML!==h)d.innerHTML=h;d.value=cnt[cur]?cur:''}
-function chipList(){const c=[['all','All']];if(can('amounts'))c.push(['due','Balance owed'],['over','Overpaid']);c.push(['pend','Pending offloading'],['off','Offloaded']);return c}
+function chipList(){const c=[['all','All']];if(can('amounts'))c.push(['due','Balance owed'],['over','Overpaid']);c.push(['pend','Pending offloading'],['off','Offloaded']);if(can('enter')&&(chip==='delreq'||recs.some(r=>r.delReq)))c.push(['delreq','Deletion requests']);return c}
 function filtered(){
   const m=$('#fMonth').value,dd=m?$('#fDay').value:'',q=$('#fQ').value.trim().toUpperCase();
   return recs.filter(r=>{
     if(m&&!(r.loadDate||'').startsWith(dd?m+'-'+dd:m))return false;
     if(fleetF&&r.fleet!==fleetF)return false;
     if(chip==='due'&&!(bal(r)>0))return false;if(chip==='over'&&!(bal(r)<0))return false;
-    if(chip==='pend'&&!isPend(r))return false;if(chip==='off'&&isPend(r))return false;
+    if(chip==='pend'&&!isPend(r))return false;if(chip==='delreq'&&!r.delReq)return false;if(chip==='off'&&isPend(r))return false;
     if(q&&![r.truck,r.driver,can('seeCust')&&r.customer,can('atc')&&r.atc,r.location,can('driverPhone')&&r.driverPhone].some(v=>v&&String(v).toUpperCase().includes(q)))return false;
     return true});
 }
@@ -611,7 +617,7 @@ function recRow(r,sel){
   const age=daysSince(r.loadDate);
   const pdl=[can('amounts')&&+r.paid?short2(r.paid)+' paid':'',can('banks')&&r.txnDate?fmtD(r.txnDate).replace(/ \d{4}$/,''):''].filter(Boolean).join(' · ');
   return `<${tg} class="rec" data-id="${esc(r.id)}"${pick?' role="button" tabindex="0"':''}>${pick?`<input type="checkbox" ${sel?'checked':''} aria-label="Select trip" data-sel="${esc(r.id)}">`:`<span class="d"><b>${esc(d.slice(8,10))}</b>${esc(MON[+d.slice(5,7)-1]||'')}</span>`}
-    <span><span class="t">${esc(r.truck)} <small>· ${pick?esc(fmtD(d)):esc(r.fleet)}</small>${isLockedRec(r)?' '+LOCKI:''}</span><span class="s">${esc(r.driver||'—')} → ${dest}</span>${pick?'':`<span class="tag ${sc}" style="margin-top:4px">${esc(stt)}</span>`}</span>
+    <span><span class="t">${esc(r.truck)} <small>· ${pick?esc(fmtD(d)):esc(r.fleet)}</small>${isLockedRec(r)?' '+LOCKI:''}</span><span class="s">${esc(r.driver||'—')} → ${dest}</span>${pick?'':`<span class="tag ${sc}" style="margin-top:4px">${esc(stt)}</span>`}${!pick&&r.delReq&&can('enter')?` <span class="tag late" style="margin-top:4px">Deletion requested</span>`:''}</span>
     <span class="m"><span><span class="num">${esc(nf.format(r.qty||0))}</span> <small>bags</small></span>${!pick&&pdl?`<span class="pd">${esc(pdl)}</span>`:''}${pick?`<span class="tag ${age>=3?'late':'pend'}">${age===0?'today':age+' day'+(age>1?'s':'')}</span>`:''}</span></${tg}>`;
 }
 const wide=()=>window.matchMedia('(min-width:760px)').matches;
@@ -708,13 +714,20 @@ function openDetail(id){
   if(!locked&&can('offload'))btn.push(pend?`<button class="btn ok" id="dOff">Mark offloaded</button>`:`<button class="btn ghost" id="dSt">Change status</button>`);
   if(!locked&&can('edit'))btn.push(`<button class="btn sup" id="dEd">Edit</button>`);
   if(!locked&&can('delete'))btn.push(`<button class="btn del" id="dDel">Delete</button>`);
+  else if(!locked&&can('reqDelete')&&!r.delReq)btn.push(`<button class="btn del" id="dReq">Request deletion</button>`);
+  const dq=r.delReq,dqBox=dq?`<div class="stbox delreq"><b>Deletion requested</b> by ${esc(nameOf(dq.by))}${dq.at?' on '+esc(fmtD(dq.at.slice(0,10))):''}<br>${dq.reason?`<small>Reason: ${esc(dq.reason)}</small><br>`:''}<small class="mute">${role==='admin'?(locked?'Unlock the month to approve or reject this request.':'Approve to delete the trip permanently, or reject to keep it.'):'Waiting for the Admin to approve. The trip stays until then.'}</small>${!locked&&role==='admin'?`<div class="acts" style="padding:10px 0 0"><button class="btn ghost sm" id="dRej">Reject request</button><button class="btn del sm" id="dApp">Approve deletion</button></div>`:''}${!locked&&role==='entry'&&dq.by===me?`<div class="acts" style="padding:10px 0 0"><button class="btn ghost sm" id="dWd">Withdraw request</button></div>`:''}</div>`:'';
   $('#detail').innerHTML=`<div class="top"><h3>${esc(r.truck)}</h3><button class="x" data-close aria-label="Close">×</button></div>
    <div class="hero"><div><span class="num">${esc(nf.format(r.qty||0))}</span> <span class="mute">bags</span></div><div style="flex:1"></div>${t?`<span class="tag ${c}">${esc(t)}</span>`:''}</div>
-   <div class="dl">${dl}</div>${st}${locked?`<div class="stbox">${LOCKI} <b>${esc(mLabel(r.loadDate.slice(0,7)))} is locked.</b><br><small class="mute">This trip can be viewed but not changed. ${role==='admin'?'Unlock the month in Settings → Month locking to make changes.':'Ask the Admin to unlock the month if a correction is needed.'}</small></div>`:''}
+   <div class="dl">${dl}</div>${dqBox}${st}${locked?`<div class="stbox">${LOCKI} <b>${esc(mLabel(r.loadDate.slice(0,7)))} is locked.</b><br><small class="mute">This trip can be viewed but not changed. ${role==='admin'?'Unlock the month in Settings → Month locking to make changes.':'Ask the Admin to unlock the month if a correction is needed.'}</small></div>`:''}
    <p class="mute" style="font-size:13px;margin:12px 16px 0">${r.createdBy&&users[r.createdBy]?`Entered by ${esc(nameOf(r.createdBy))}`:''}${r.createdAt?' on '+esc(fmtD(r.createdAt.slice(0,10))):''}</p>
    ${btn.length?`<div class="acts">${btn.join('')}</div>`:''}`;
   $('#dOff')?.addEventListener('click',()=>offloadDlg([r.id]));$('#dSt')?.addEventListener('click',()=>offloadDlg([r.id]));
   $('#dEd')?.addEventListener('click',()=>{closeVeil('#vDetail');openForm(r)});
+  const delNow=async()=>{await db.doc('records/'+r.id).delete();db.doc('cust/'+r.id).delete().catch(()=>{})};
+  $('#dApp')?.addEventListener('click',()=>dialog('Approve deletion?',`<p class="mute" style="margin:0">${esc(r.truck)} on ${esc(fmtD(r.loadDate))}, ${esc(nf.format(r.qty))} bags will be deleted permanently. This can't be undone.</p>`,[{label:'Cancel',cls:'ghost',fn:()=>closeVeil('#vDlg')},{label:'Approve and delete',cls:'del',fn:async()=>{try{await delNow();closeVeil('#vDlg');closeVeil('#vDetail');toast('Deletion approved. Trip deleted')}catch(e){toast(refused(e))}}}]));
+  $('#dRej')?.addEventListener('click',async()=>{try{await db.doc('records/'+r.id).update({delReq:firebase.firestore.FieldValue.delete(),updatedAt:new Date().toISOString(),updatedBy:me});closeVeil('#vDetail');toast('Request rejected. Trip kept')}catch(e){toast(refused(e))}});
+  $('#dWd')?.addEventListener('click',async()=>{try{await db.doc('records/'+r.id).update({delReq:firebase.firestore.FieldValue.delete()});closeVeil('#vDetail');toast('Request withdrawn')}catch(e){toast(refused(e))}});
+  $('#dReq')?.addEventListener('click',()=>dialog('Request deletion?',`<p class="mute" style="margin:0 0 10px">${esc(r.truck)} on ${esc(fmtD(r.loadDate))}, ${esc(nf.format(r.qty))} bags. The Admin must approve before it is deleted.</p><label>Reason <span class="hint">(optional)</span><input class="in" id="dqR" maxlength="200" placeholder="e.g. Entered twice"></label>`,[{label:'Cancel',cls:'ghost',fn:()=>closeVeil('#vDlg')},{label:'Send request',cls:'del',fn:async()=>{try{await db.doc('records/'+r.id).update({delReq:{by:me,at:new Date().toISOString(),reason:($('#dqR').value||'').trim().slice(0,200)}});closeVeil('#vDlg');closeVeil('#vDetail');toast('Request sent to the Admin')}catch(e){toast(refused(e))}}}]));
   $('#dDel')?.addEventListener('click',()=>dialog('Delete this trip?',`<p class="mute" style="margin:0">${esc(r.truck)} on ${esc(fmtD(r.loadDate))}, ${esc(nf.format(r.qty))} bags. This can't be undone.</p>`,[{label:'Keep it',cls:'ghost',fn:()=>closeVeil('#vDlg')},{label:'Delete',fn:async()=>{try{await db.doc('records/'+r.id).delete();db.doc('cust/'+r.id).delete().catch(()=>{});closeVeil('#vDlg');closeVeil('#vDetail');toast('Trip deleted')}catch(e){toast('Could not delete')}}}]));
   openVeil('#vDetail');
 }
@@ -978,7 +991,7 @@ function renderSettings(){
     const fixed=(t,on,s)=>`<div class="row"><span class="tx"><b>${t}</b><small>${s}</small></span><label class="sw"><input type="checkbox" disabled ${on?'checked':''}><i></i></label></div>`;
     vS.innerHTML=`${back}<h1>Role rights</h1><p class="mute lead">Changes apply to everyone in the role straight away.</p>
       <div class="rolehd">Member</div><div class="list">${fixed('See receiving customer & phone',0,'Always hidden for Members')}${fixed('Update offloading status',0,'Admin and Entry officers only')}${['amounts','banks','driverPhone','atc','reports','export'].map(k=>sw('member',k)).join('')}</div>
-      <div class="rolehd">Entry officer</div><div class="list">${fixed('Enter new trips and view all records',1,'Always on for this role')}${fixed('Update offloading status',1,'Always on for this role')}${['edit','delete','import','reports','export'].map(k=>sw('entry',k)).join('')}</div>
+      <div class="rolehd">Entry officer</div><div class="list">${fixed('Enter new trips and view all records',1,'Always on for this role')}${fixed('Update offloading status',1,'Always on for this role')}${fixed('Request trip deletion',1,'The Admin must approve before a trip is removed')}${['edit','import','reports','export'].map(k=>sw('entry',k)).join('')}</div>
       <div class="rolehd">Admin</div><div class="list"><div class="row"><span class="tx"><b>Everything</b><small>Including user accounts and role rights</small></span></div></div>`;
     vS.querySelectorAll('[data-r]').forEach(c=>c.onchange=saveRights);
   }else if(setPage==='locks'&&role==='admin'){
@@ -1016,12 +1029,12 @@ function renderSettings(){
       <div class="panel"><h3>Month locking</h3><p class="k" style="margin:0">When the Admin locks a month, trips loaded in that month can be viewed, reported on and downloaded, but nobody can add, edit, delete or change their offloading status until the month is unlocked.</p></div>
       <div class="panel"><h3>Pending offloading</h3><p class="k" style="margin:0">New trips start as Loaded. They stay in Pending offloading until an Admin or Entry officer marks them Offloaded with the date. Trips waiting 3 or more days are flagged in red.</p></div>
       <div class="panel"><h3>Login and security</h3><p class="k" style="margin:0">Each person logs in with the username or email and password the Admin created. Passwords are handled by Firebase Authentication and never stored in the app. Customer names and phone numbers can only be read by Admins and Entry officers; the database enforces this, not just the screen.</p></div>
-      <p class="mute" style="font-size:13px">Amasga–Al-Adyas Transport Collaboration Scheme App · version 5</p>`;
+      <p class="mute" style="font-size:13px">Amasga–Al-Adyas Transport Collaboration Scheme App · version 6</p>`;
   }
 }
 vS.addEventListener('click',e=>{const b=e.target.closest('[data-sp]');if(b){setPage=b.dataset.sp;vS.classList.remove('view');void vS.offsetWidth;vS.classList.add('view');window.scrollTo(0,0);renderSettings()}});
 function rightsSummary(r){const R=rights()[r]||{};if(r==='admin')return 'Everything: trips, offloading status, reports, downloads, user accounts and role rights.';
-  const p=[];if(r==='entry'){p.push('Enter new trips','update offloading status','view all records including customers');if(R.edit)p.push('edit trips');if(R.delete)p.push('delete trips');if(R.import)p.push('import Excel')}else{p.push('View trips and pending offloading');if(!R.amounts)p.push('amounts hidden')}
+  const p=[];if(r==='entry'){p.push('Enter new trips','update offloading status','view all records including customers');if(R.edit)p.push('edit trips');p.push('request trip deletion (Admin approves)');if(R.import)p.push('import Excel')}else{p.push('View trips and pending offloading');if(!R.amounts)p.push('amounts hidden')}
   if(R.reports)p.push('open reports');if(R.export)p.push('download PDF/CSV');return p.join(', ')+'.'}
 let rT,pendR=null;function saveRights(e){const[a,b]=e.target.dataset.r.split('.');pendR=pendR||rights();pendR[a][b]=e.target.checked;clearTimeout(rT);rT=setTimeout(async()=>{const r=pendR;try{await db.doc('settings/app').set({...settings,rights:r,updatedAt:new Date().toISOString()});if(pendR===r)pendR=null;toast('Rights saved')}catch(x){pendR=null;toast(refused(x));renderSettings()}},500)}
 function accountDlg(id){

@@ -26,20 +26,23 @@ service cloud.firestore {
     }
 
     // Trip records: everyone with an active account can read; Admins and
-    // Entry officers can add, edit, update offloading status and delete,
-    // except for trips loaded in a locked month (nobody can change those).
+    // Entry officers can add, edit and update offloading status. Entry
+    // officers can only *request* deletion (a delReq field on the trip);
+    // only the Admin can actually delete. Trips loaded in a locked month
+    // cannot be changed by anyone.
     match /records/{id} {
       allow read: if active();
       allow create: if isStaff() && !isLocked(request.resource.data.get('loadDate', ''));
       allow update: if isStaff() && !isLocked(resource.data.get('loadDate', ''))
                     && !isLocked(request.resource.data.get('loadDate', ''));
-      allow delete: if isStaff() && !isLocked(resource.data.get('loadDate', ''));
+      allow delete: if isAdmin() && !isLocked(resource.data.get('loadDate', ''));
     }
 
     // Receiving customer name and phone: Admins and Entry officers only.
     match /cust/{id} {
       allow read: if isStaff();
-      allow write: if isStaff() && !recordLocked(id);
+      allow create, update: if isStaff() && !recordLocked(id);
+      allow delete: if isAdmin() && !recordLocked(id);
     }
 
     // User profiles: readable by active users (names on records);

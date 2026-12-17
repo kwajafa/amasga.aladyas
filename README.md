@@ -13,7 +13,7 @@ It runs on **Vercel** (pages + two small server functions) with **Firebase** (fr
 - **Accounts** – username or email + password logins (Firebase Authentication). The Admin creates accounts, sets roles, resets passwords and deactivates users.
 - **Roles**, enforced by the database rules, not just the screen:
   - **Admin** – everything, including accounts and role rights.
-  - **Entry officer** – enters trips, updates offloading status, sees customer details.
+  - **Entry officer** – enters trips, updates offloading status, sees customer details, and can request that a trip be deleted. The trip is only deleted when the Admin approves the request.
   - **Member** – views transactions; never receives customer name/phone. Other rights are set by the Admin.
 
 ## Files
